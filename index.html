@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>鼎佑打卡</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Roboto+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  *{ margin:0; padding:0; box-sizing:border-box; }
+  html,body{ height:100%; }
+  body{ font-family:'Noto Sans TC',-apple-system,BlinkMacSystemFont,sans-serif; color:#fff; overflow:hidden; -webkit-font-smoothing:antialiased; }
+  .stage{ position:fixed; inset:0; display:flex; align-items:center; justify-content:center; padding:24px; background-size:280% 280%; }
+  .stage.in{ background-image:linear-gradient(135deg,#0f9b6c 0%,#1dd3a0 28%,#13b3a8 52%,#2ec4b6 74%,#0f9b6c 100%); animation:flow 9s ease infinite; }
+  .stage.out{ background-image:linear-gradient(135deg,#15233f 0%,#243b66 30%,#3a4d8a 52%,#5b6ef5 76%,#2a2f5e 100%); animation:flow 16s ease infinite; }
+  @keyframes flow{ 0%{background-position:0% 50%} 50%{background-position:100% 50%} 100%{background-position:0% 50%} }
+  .orbs{ position:absolute; inset:0; overflow:hidden; pointer-events:none; }
+  .orb{ position:absolute; border-radius:50%; background:rgba(255,255,255,.14); filter:blur(2px); bottom:-60px; }
+  .stage.in .orb{ animation:rise linear infinite; }
+  .stage.out .orb{ animation:drift linear infinite; background:rgba(255,255,255,.10); }
+  @keyframes rise{ 0%{transform:translateY(0) scale(.7);opacity:0} 12%{opacity:.9} 100%{transform:translateY(-115vh) scale(1.15);opacity:0} }
+  @keyframes drift{ 0%{transform:translateY(0) translateX(0);opacity:0} 15%{opacity:.7} 100%{transform:translateY(-115vh) translateX(28px);opacity:0} }
+  .card{ position:relative; width:100%; max-width:360px; background:rgba(255,255,255,.16); border:1px solid rgba(255,255,255,.28); border-radius:26px; padding:34px 26px 26px; backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px); box-shadow:0 24px 60px rgba(0,0,0,.28); text-align:center; opacity:0; transform:translateY(22px) scale(.96); animation:pop .65s cubic-bezier(.2,.9,.25,1.2) .1s forwards; }
+  @keyframes pop{ to{opacity:1; transform:none} }
+  .badge{ width:96px; height:96px; margin:0 auto 16px; border-radius:50%; background:rgba(255,255,255,.22); display:flex; align-items:center; justify-content:center; position:relative; }
+  .badge svg{ width:54px; height:54px; }
+  .stage.in .badge{ animation:pulse 2.2s ease-out infinite; }
+  @keyframes pulse{ 0%{box-shadow:0 0 0 0 rgba(255,255,255,.4)} 70%{box-shadow:0 0 0 22px rgba(255,255,255,0)} 100%{box-shadow:0 0 0 0 rgba(255,255,255,0)} }
+  .sun-rays{ animation:spin 14s linear infinite; transform-origin:center; }
+  @keyframes spin{ to{transform:rotate(360deg)} }
+  .moon-glow{ animation:breathe 4.5s ease-in-out infinite; transform-origin:center; }
+  @keyframes breathe{ 0%,100%{opacity:.85} 50%{opacity:1; transform:scale(1.06)} }
+  .title{ font-size:27px; font-weight:900; letter-spacing:1px; }
+  .sub{ font-size:13px; opacity:.85; margin-top:4px; min-height:18px; font-weight:500; }
+  .tick{ width:40px; height:40px; margin:14px auto 6px; display:none; }
+  .tick.show{ display:block; }
+  .tick circle{ stroke:#fff; stroke-width:3; fill:none; stroke-dasharray:166; stroke-dashoffset:166; animation:draw .5s ease forwards; }
+  .tick path{ stroke:#fff; stroke-width:4; fill:none; stroke-linecap:round; stroke-linejoin:round; stroke-dasharray:48; stroke-dashoffset:48; animation:draw .4s ease .45s forwards; }
+  @keyframes draw{ to{stroke-dashoffset:0} }
+  .info{ margin-top:14px; text-align:left; display:none; }
+  .info.show{ display:block; animation:fadeup .5s ease both; }
+  @keyframes fadeup{ from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:none} }
+  .row{ display:flex; align-items:flex-start; gap:10px; padding:11px 4px; border-bottom:1px solid rgba(255,255,255,.16); }
+  .row:last-child{ border-bottom:none; }
+  .row .k{ flex:0 0 56px; font-size:13px; opacity:.8; padding-top:2px; }
+  .row .v{ flex:1; font-size:16px; font-weight:700; word-break:break-all; }
+  .row .v.mono{ font-family:'Roboto Mono',monospace; letter-spacing:.5px; font-size:18px; }
+  .count{ margin-top:18px; font-size:12px; opacity:.8; display:none; }
+  .count.show{ display:block; }
+  .bar{ height:4px; border-radius:4px; background:rgba(255,255,255,.25); margin-top:8px; overflow:hidden; }
+  .bar > i{ display:block; height:100%; width:100%; background:#fff; border-radius:4px; transform-origin:left; transform:scaleX(1); }
+  .bar.run > i{ animation:drain 5s linear forwards; }
+  @keyframes drain{ to{transform:scaleX(0)} }
+  .spinner{ width:34px; height:34px; margin:16px auto 0; border:3px solid rgba(255,255,255,.3); border-top-color:#fff; border-radius:50%; animation:spin .8s linear infinite; }
+  .spinner.hide{ display:none; }
+  .err{ display:none; margin-top:8px; font-size:15px; font-weight:700; line-height:1.5; }
+  .err.show{ display:block; }
+  .closebtn{ display:none; margin:18px auto 0; padding:10px 26px; border:none; border-radius:999px; background:rgba(255,255,255,.92); color:#1e3a5f; font-size:15px; font-weight:700; font-family:inherit; cursor:pointer; }
+  .closebtn.show{ display:inline-block; }
+</style>
+</head>
+<body>
+  <div class="stage" id="stage">
+    <div class="orbs" id="orbs"></div>
+    <div class="card">
+      <div class="badge" id="badge"></div>
+      <div class="title" id="title">打卡</div>
+      <div class="sub" id="sub">準備中…</div>
+      <svg class="tick" id="tick" viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27 l8 8 l15 -16"/></svg>
+      <div class="spinner" id="spinner"></div>
+      <div class="err" id="err"></div>
+      <div class="info" id="info">
+        <div class="row"><div class="k">日期</div><div class="v mono" id="d">—</div></div>
+        <div class="row"><div class="k">時間</div><div class="v mono" id="t">—</div></div>
+        <div class="row"><div class="k">地點</div><div class="v" id="loc">—</div></div>
+      </div>
+      <div class="count" id="count">本視窗將於 <span id="cnt">5</span> 秒後自動關閉<div class="bar" id="bar"><i></i></div></div>
+      <button class="closebtn" id="closebtn" onclick="closeNow()">關閉</button>
+    </div>
+  </div>
+
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<script>
+/* ===== 只有這兩個值需要對：若日後 LIFF ID 或 webhook 網址換了，改這裡 ===== */
+var LIFF_ID = '2010479092-eqLehjHy';
+var GAS_URL = 'https://script.google.com/macros/s/AKfycbwfIB4jthwxk2GQg_22TQAAXuFBReS4tvCl11EgHndPZevbYUp5Ewx7-1iGFThrHc2aGw/exec';
+/* ============================================================ */
+
+function $(id){ return document.getElementById(id); }
+function param(name){
+  var u = new URLSearchParams(location.search);
+  if(u.get(name)) return u.get(name);
+  var ls = u.get('liff.state');
+  if(ls){ var m = decodeURIComponent(ls).match(new RegExp('[?&]'+name+'=([^&]+)')); if(m) return m[1]; }
+  return '';
+}
+var PT = (param('t') === 'out') ? 'out' : 'in';
+var IS_IN = (PT !== 'out');
+var TYPE = IS_IN ? '上班' : '下班';
+var SUN = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><g class="sun-rays"><line x1="12" y1="1.5" x2="12" y2="4"/><line x1="12" y1="20" x2="12" y2="22.5"/><line x1="1.5" y1="12" x2="4" y2="12"/><line x1="20" y1="12" x2="22.5" y2="12"/><line x1="4.2" y1="4.2" x2="6" y2="6"/><line x1="18" y1="18" x2="19.8" y2="19.8"/><line x1="19.8" y1="4.2" x2="18" y2="6"/><line x1="6" y1="18" x2="4.2" y2="19.8"/></g><circle cx="12" cy="12" r="4.4" fill="#fff" stroke="none"/></svg>';
+var MOON = '<svg viewBox="0 0 24 24" fill="none"><path class="moon-glow" d="M21 12.8A8.5 8.5 0 1 1 11.2 3 6.6 6.6 0 0 0 21 12.8z" fill="#fff"/></svg>';
+
+function start(){
+  $('stage').className = 'stage ' + (IS_IN ? 'in' : 'out');
+  $('badge').innerHTML = IS_IN ? SUN : MOON;
+  $('title').textContent = TYPE + '打卡';
+  $('sub').textContent = IS_IN ? '新的一天，開工囉！' : '辛苦了，準備下班～';
+  buildOrbs();
+  if(typeof liff === 'undefined'){ showError('LIFF SDK 未載入，請檢查網路。'); return; }
+  liff.init({ liffId: LIFF_ID }).then(function(){
+    if(!liff.isLoggedIn()){ liff.login(); return; }
+    var idToken = liff.getIDToken();
+    if(!idToken){ showError('無法取得 LINE 身分，請重開。'); return; }
+    $('sub').textContent = '定位中…';
+    getGeo(function(err, loc){
+      if(err){ showError(err); return; }
+      $('sub').textContent = TYPE + '打卡中…';
+      var url = GAS_URL + '?action=liffpunch&t=' + PT
+        + '&lat=' + encodeURIComponent(loc.lat) + '&lng=' + encodeURIComponent(loc.lng)
+        + '&id=' + encodeURIComponent(idToken);
+      fetch(url).then(function(r){ return r.json(); }).then(function(res){
+        if(res && res.ok){ showResult(res.record || {}); }
+        else if(res && res.error === 'unbound'){ showError('此 LINE 尚未綁定員工帳號，請先於系統完成綁定再打卡。'); }
+        else { showError('打卡失敗：' + ((res && res.error) || '未知錯誤')); }
+      }).catch(function(e){ showError('連線失敗：' + (e && e.message || e)); });
+    });
+  }).catch(function(e){ showError('LIFF 初始化失敗：' + (e && (e.message || e.code) || e)); });
+}
+function getGeo(cb){
+  if(!navigator.geolocation){ cb('此裝置不支援定位。'); return; }
+  navigator.geolocation.getCurrentPosition(
+    function(p){ cb(null, { lat:p.coords.latitude, lng:p.coords.longitude }); },
+    function(err){ cb(err && err.code===1 ? '請允許定位權限後再打卡。' : '無法取得定位，請重試。'); },
+    { enableHighAccuracy:true, timeout:15000, maximumAge:0 });
+}
+function showResult(rec){
+  $('spinner').className = 'spinner hide';
+  $('sub').textContent = IS_IN ? '打卡成功，祝今天順利！' : '打卡成功，好好休息！';
+  $('tick').className = 'tick show';
+  $('d').textContent = rec.日期 || '—';
+  $('t').textContent = rec.時刻 || '—';
+  $('loc').textContent = rec.地點 || ((rec.緯度 && rec.經度) ? (rec.緯度+', '+rec.經度) : '—');
+  $('info').className = 'info show';
+  $('count').className = 'count show';
+  $('bar').className = 'bar run';
+  var n = 5; var iv = setInterval(function(){ n--; $('cnt').textContent = n>0?n:0; if(n<=0){ clearInterval(iv); closeNow(); } }, 1000);
+}
+function showError(text){
+  $('spinner').className = 'spinner hide';
+  $('sub').textContent = '';
+  $('err').textContent = '⚠️ ' + text;
+  $('err').className = 'err show';
+  $('closebtn').className = 'closebtn show';
+}
+function closeNow(){ try{ if(window.liff && liff.closeWindow) liff.closeWindow(); }catch(e){} }
+function buildOrbs(){
+  var html = '';
+  for(var i=0;i<14;i++){
+    var sz = 8 + Math.round(Math.random()*30);
+    var left = Math.round(Math.random()*100);
+    var dur = (IS_IN ? 6 : 11) + Math.random()*7;
+    var delay = Math.random()*8;
+    html += '<span class="orb" style="width:'+sz+'px;height:'+sz+'px;left:'+left+'%;animation-duration:'+dur.toFixed(1)+'s;animation-delay:-'+delay.toFixed(1)+'s"></span>';
+  }
+  $('orbs').innerHTML = html;
+}
+window.onload = start;
+</script>
+</body>
+</html>
