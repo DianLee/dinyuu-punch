@@ -114,15 +114,19 @@ function start(){
     $('sub').textContent = '定位中…';
     getGeo(function(err, loc){
       if(err){ showError(err); return; }
-      $('sub').textContent = TYPE + '打卡中…';
-      var url = GAS_URL + '?action=liffpunch&t=' + PT
-        + '&lat=' + encodeURIComponent(loc.lat) + '&lng=' + encodeURIComponent(loc.lng)
-        + '&id=' + encodeURIComponent(idToken);
-      fetch(url).then(function(r){ return r.json(); }).then(function(res){
-        if(res && res.ok){ showResult(res.record || {}); }
-        else if(res && res.error === 'unbound'){ showError('此 LINE 尚未綁定員工帳號，請先於系統完成綁定再打卡。'); }
-        else { showError('打卡失敗：' + ((res && res.error) || '未知錯誤')); }
-      }).catch(function(e){ showError('連線失敗：' + (e && e.message || e)); });
+      $('sub').textContent = '解析地址中…';
+      reverseGeo(loc.lat, loc.lng, function(addr){
+        $('sub').textContent = TYPE + '打卡中…';
+        var url = GAS_URL + '?action=liffpunch&t=' + PT
+          + '&lat=' + encodeURIComponent(loc.lat) + '&lng=' + encodeURIComponent(loc.lng)
+          + '&addr=' + encodeURIComponent(addr || '')
+          + '&id=' + encodeURIComponent(idToken);
+        fetch(url).then(function(r){ return r.json(); }).then(function(res){
+          if(res && res.ok){ showResult(res.record || {}); }
+          else if(res && res.error === 'unbound'){ showError('此 LINE 尚未綁定員工帳號，請先於系統完成綁定再打卡。'); }
+          else { showError('打卡失敗：' + ((res && res.error) || '未知錯誤')); }
+        }).catch(function(e){ showError('連線失敗：' + (e && e.message || e)); });
+      });
     });
   }).catch(function(e){ showError('LIFF 初始化失敗：' + (e && (e.message || e.code) || e)); });
 }
@@ -132,6 +136,30 @@ function getGeo(cb){
     function(p){ cb(null, { lat:p.coords.latitude, lng:p.coords.longitude }); },
     function(err){ cb(err && err.code===1 ? '請允許定位權限後再打卡。' : '無法取得定位，請重試。'); },
     { enableHighAccuracy:true, timeout:15000, maximumAge:0 });
+}
+/* 手機端反查地址(Nominatim)，用結構化欄位組「縣市區里路號」；失敗回 '' 讓後端再試 */
+function reverseGeo(lat, lng, cb){
+  var done = false, fin = function(a){ if(done) return; done = true; cb(a || ''); };
+  setTimeout(function(){ fin(''); }, 6000); // 最多等 6 秒，逾時就交給後端反查
+  try{
+    var url = 'https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&accept-language=zh-TW&lat=' + lat + '&lon=' + lng;
+    fetch(url).then(function(r){ return r.json(); }).then(function(data){ fin(fmtAddr(data)); }).catch(function(){ fin(''); });
+  }catch(e){ fin(''); }
+}
+function fmtAddr(data){
+  var a = data && data.address;
+  if(a){
+    var seg = [], push = function(s){ s = String(s||'').trim(); if(s && seg.join('').indexOf(s) < 0) seg.push(s); };
+    push(a.state || a.city || a.province || a.region);
+    push(a.city_district || a.town || a.suburb || a.county || a.district || a.municipality);
+    push(a.village || a.quarter || a.neighbourhood || a.hamlet);
+    push(a.road || a.pedestrian || a.residential);
+    if(a.house_number) seg.push(String(a.house_number).trim() + '號');
+    if(seg.join('')) return seg.join('');
+  }
+  var name = (data && data.display_name) || ''; if(!name) return '';
+  return name.split(',').map(function(s){ return s.trim(); })
+    .filter(function(s){ return s && !/^\d+$/.test(s) && !/^(臺灣|台灣|Taiwan)$/i.test(s); }).reverse().join('');
 }
 function showResult(rec){
   $('spinner').className = 'spinner hide';
