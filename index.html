@@ -49,7 +49,7 @@
   .count.show{ display:block; }
   .bar{ height:4px; border-radius:4px; background:rgba(255,255,255,.25); margin-top:8px; overflow:hidden; }
   .bar > i{ display:block; height:100%; width:100%; background:#fff; border-radius:4px; transform-origin:left; transform:scaleX(1); }
-  .bar.run > i{ animation:drain 5s linear forwards; }
+  .bar.run > i{ animation:drain 3s linear forwards; }
   @keyframes drain{ to{transform:scaleX(0)} }
   .spinner{ width:34px; height:34px; margin:16px auto 0; border:3px solid rgba(255,255,255,.3); border-top-color:#fff; border-radius:50%; animation:spin .8s linear infinite; }
   .spinner.hide{ display:none; }
@@ -74,11 +74,10 @@
         <div class="row"><div class="k">時間</div><div class="v mono" id="t">—</div></div>
         <div class="row"><div class="k">地點</div><div class="v" id="loc">—</div></div>
       </div>
-      <div class="count" id="count">本視窗將於 <span id="cnt">5</span> 秒後自動關閉<div class="bar" id="bar"><i></i></div></div>
+      <div class="count" id="count">本視窗將於 <span id="cnt">3</span> 秒後自動關閉<div class="bar" id="bar"><i></i></div></div>
       <button class="closebtn" id="closebtn" onclick="closeNow()">關閉</button>
     </div>
   </div>
-  <div id="dbg" style="position:fixed;left:0;right:0;bottom:0;padding:6px 10px;font-size:11px;line-height:1.5;font-family:'Roboto Mono',monospace;color:rgba(255,255,255,.92);background:rgba(0,0,0,.34);white-space:pre-wrap;word-break:break-all;max-height:36vh;overflow:auto;"></div>
 
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 <script>
@@ -88,7 +87,6 @@ var GAS_URL = 'https://script.google.com/macros/s/AKfycbwfIB4jthwxk2GQg_22TQAAXu
 /* ============================================================ */
 
 function $(id){ return document.getElementById(id); }
-function dbg(t){ try{ var d=$('dbg'); if(d){ d.textContent += t + '\n'; d.scrollTop = d.scrollHeight; } }catch(e){} }
 function param(name){
   var u = new URLSearchParams(location.search);
   if(u.get(name)) return u.get(name);
@@ -108,16 +106,14 @@ function start(){
   $('title').textContent = TYPE + '打卡';
   $('sub').textContent = IS_IN ? '新的一天，開工囉！' : '辛苦了，準備下班～';
   buildOrbs();
-  dbg('打卡頁 v2（雙來源地址）  PT=' + PT);
   if(typeof liff === 'undefined'){ showError('LIFF SDK 未載入，請檢查網路。'); return; }
   liff.init({ liffId: LIFF_ID }).then(function(){
-    if(!liff.isLoggedIn()){ dbg('未登入→liff.login()'); liff.login(); return; }
+    if(!liff.isLoggedIn()){ liff.login(); return; }
     var idToken = liff.getIDToken();
     if(!idToken){ showError('無法取得 LINE 身分，請重開。'); return; }
-    $('sub').textContent = '定位中…'; dbg('定位中…');
+    $('sub').textContent = '定位中…';
     getGeo(function(err, loc){
-      if(err){ dbg('定位失敗：'+err); showError(err); return; }
-      dbg('定位 OK ' + loc.lat.toFixed(5) + ',' + loc.lng.toFixed(5));
+      if(err){ showError(err); return; }
       $('sub').textContent = '解析地址中…';
       reverseGeo(loc.lat, loc.lng, function(addr){
         $('sub').textContent = TYPE + '打卡中…';
@@ -125,16 +121,14 @@ function start(){
           + '&lat=' + encodeURIComponent(loc.lat) + '&lng=' + encodeURIComponent(loc.lng)
           + '&addr=' + encodeURIComponent(addr || '')
           + '&id=' + encodeURIComponent(idToken);
-        dbg('送出打卡…');
         fetch(url).then(function(r){ return r.json(); }).then(function(res){
-          dbg('GAS回：' + JSON.stringify(res).slice(0,200));
           if(res && res.ok){ showResult(res.record || {}); }
           else if(res && res.error === 'unbound'){ showError('此 LINE 尚未綁定員工帳號，請先於系統完成綁定再打卡。'); }
           else { showError('打卡失敗：' + ((res && res.error) || '未知錯誤')); }
-        }).catch(function(e){ dbg('連線失敗：'+(e&&e.message||e)); showError('連線失敗：' + (e && e.message || e)); });
+        }).catch(function(e){ showError('連線失敗：' + (e && e.message || e)); });
       });
     });
-  }).catch(function(e){ dbg('init reject：'+(e&&(e.message||e.code)||e)); showError('LIFF 初始化失敗：' + (e && (e.message || e.code) || e)); });
+  }).catch(function(e){ showError('LIFF 初始化失敗：' + (e && (e.message || e.code) || e)); });
 }
 function getGeo(cb){
   if(!navigator.geolocation){ cb('此裝置不支援定位。'); return; }
@@ -145,14 +139,14 @@ function getGeo(cb){
 }
 /* 手機端反查地址：先 Nominatim(詳細到路/號)，失敗或空再 BigDataCloud(穩定到區/里)；都失敗回 '' 讓後端再試 */
 function reverseGeo(lat, lng, cb){
-  var done = false, fin = function(a){ if(done) return; done = true; dbg('地址=' + (a || '(空)')); cb(a || ''); };
+  var done = false, fin = function(a){ if(done) return; done = true; cb(a || ''); };
   setTimeout(function(){ fin(''); }, 8000); // 最多等 8 秒
   try{
     var url = 'https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&accept-language=zh-TW&lat=' + lat + '&lon=' + lng;
     fetch(url).then(function(r){ return r.json(); }).then(function(data){
       var a = fmtAddr(data);
-      if(a){ dbg('Nominatim OK'); fin(a); } else { dbg('Nominatim 空→改 BigDataCloud'); bigData(lat, lng, fin); }
-    }).catch(function(e){ dbg('Nominatim 失敗→改 BigDataCloud'); bigData(lat, lng, fin); });
+      if(a){ fin(a); } else { bigData(lat, lng, fin); }
+    }).catch(function(e){ bigData(lat, lng, fin); });
   }catch(e){ bigData(lat, lng, fin); }
 }
 function bigData(lat, lng, fin){
@@ -160,9 +154,8 @@ function bigData(lat, lng, fin){
     var u = 'https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=' + lat + '&longitude=' + lng + '&localityLanguage=zh';
     fetch(u).then(function(r){ return r.json(); }).then(function(d){
       var a = [d.principalSubdivision, d.city, d.locality].filter(function(s){ return s; }).join('');
-      if(a) dbg('BigDataCloud OK'); else dbg('BigDataCloud 也空');
       fin(a);
-    }).catch(function(e){ dbg('BigDataCloud 失敗'); fin(''); });
+    }).catch(function(e){ fin(''); });
   }catch(e){ fin(''); }
 }
 function fmtAddr(data){
@@ -190,7 +183,7 @@ function showResult(rec){
   $('info').className = 'info show';
   $('count').className = 'count show';
   $('bar').className = 'bar run';
-  var n = 5; var iv = setInterval(function(){ n--; $('cnt').textContent = n>0?n:0; if(n<=0){ clearInterval(iv); closeNow(); } }, 1000);
+  var n = 3; var iv = setInterval(function(){ n--; $('cnt').textContent = n>0?n:0; if(n<=0){ clearInterval(iv); closeNow(); } }, 1000);
 }
 function showError(text){
   $('spinner').className = 'spinner hide';
