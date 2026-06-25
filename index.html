@@ -166,7 +166,7 @@ function fmtAddr(data){
     push(a.city_district || a.town || a.suburb || a.county || a.district || a.municipality);
     push(a.village || a.quarter || a.neighbourhood || a.hamlet);
     push(a.road || a.pedestrian || a.residential);
-    if(a.house_number) seg.push(String(a.house_number).trim() + '號');
+    var hn=String(a.house_number||'').trim().replace(/號+$/,''); if(hn) seg.push(hn+'號'); // Nominatim 門牌有時已含「號」,先去再補避免「號號」
     if(seg.join('')) return seg.join('');
   }
   var name = (data && data.display_name) || ''; if(!name) return '';
