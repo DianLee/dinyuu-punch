@@ -73,6 +73,7 @@
         <div class="row"><div class="k">日期</div><div class="v mono" id="d">—</div></div>
         <div class="row"><div class="k">時間</div><div class="v mono" id="t">—</div></div>
         <div class="row"><div class="k">地點</div><div class="v" id="loc">—</div></div>
+        <div class="row" id="noteRow" style="display:none"><div class="k">備註</div><div class="v" id="note">—</div></div>
       </div>
       <div class="count" id="count">本視窗將於 <span id="cnt">3</span> 秒後自動關閉<div class="bar" id="bar"><i></i></div></div>
       <button class="closebtn" id="closebtn" onclick="closeNow()">關閉</button>
@@ -116,19 +117,34 @@ function start(){
       if(err){ showError(err); return; }
       $('sub').textContent = '解析地址中…';
       reverseGeo(loc.lat, loc.lng, function(addr){
-        $('sub').textContent = TYPE + '打卡中…';
-        var url = GAS_URL + '?action=liffpunch&t=' + PT
-          + '&lat=' + encodeURIComponent(loc.lat) + '&lng=' + encodeURIComponent(loc.lng)
-          + '&addr=' + encodeURIComponent(addr || '')
-          + '&id=' + encodeURIComponent(idToken);
-        fetch(url).then(function(r){ return r.json(); }).then(function(res){
-          if(res && res.ok){ showResult(res.record || {}); }
-          else if(res && res.error === 'unbound'){ showError('此 LINE 尚未綁定員工帳號，請先於系統完成綁定再打卡。'); }
-          else { showError('打卡失敗：' + ((res && res.error) || '未知錯誤')); }
-        }).catch(function(e){ showError('連線失敗：' + (e && e.message || e)); });
+        submitPunch(idToken, loc, addr, '');
       });
     });
   }).catch(function(e){ showError('LIFF 初始化失敗：' + (e && (e.message || e.code) || e)); });
+}
+/* 送出打卡；非辦公室(offsiteNeedNote)時跳出視窗要員工填備註原因後再帶 note 重送 */
+function submitPunch(idToken, loc, addr, note){
+  $('sub').textContent = TYPE + '打卡中…';
+  var url = GAS_URL + '?action=liffpunch&t=' + PT
+    + '&lat=' + encodeURIComponent(loc.lat) + '&lng=' + encodeURIComponent(loc.lng)
+    + '&addr=' + encodeURIComponent(addr || '')
+    + '&note=' + encodeURIComponent(note || '')
+    + '&id=' + encodeURIComponent(idToken);
+  fetch(url).then(function(r){ return r.json(); }).then(function(res){
+    if(res && res.ok){ showResult(res.record || {}); }
+    else if(res && res.offsiteNeedNote){
+      var d = (res.dist != null) ? ('（距辦公室約 ' + res.dist + ' 公尺）') : '';
+      var reason = window.prompt('⚠️ 您目前不在辦公室' + d + '\n請填寫在此打卡的原因，才能完成打卡：', note || '');
+      if(reason === null || !reason.trim()){
+        showError('未填寫備註，' + TYPE + '打卡已取消。若需打卡請重新操作並填寫原因。');
+        return;
+      }
+      $('sub').textContent = '送出備註中…';
+      submitPunch(idToken, loc, addr, reason.trim());
+    }
+    else if(res && res.error === 'unbound'){ showError('此 LINE 尚未綁定員工帳號，請先於系統完成綁定再打卡。'); }
+    else { showError('打卡失敗：' + ((res && res.error) || '未知錯誤')); }
+  }).catch(function(e){ showError('連線失敗：' + (e && e.message || e)); });
 }
 function getGeo(cb){
   if(!navigator.geolocation){ cb('此裝置不支援定位。'); return; }
@@ -180,6 +196,8 @@ function showResult(rec){
   $('d').textContent = rec.日期 || '—';
   $('t').textContent = rec.時刻 || '—';
   $('loc').textContent = rec.地點 || ((rec.緯度 && rec.經度) ? (rec.緯度+', '+rec.經度) : '—');
+  var nt = String(rec.備註 || '').trim();
+  if(nt){ $('note').textContent = nt; $('noteRow').style.display = 'flex'; }
   $('info').className = 'info show';
   $('count').className = 'count show';
   $('bar').className = 'bar run';
